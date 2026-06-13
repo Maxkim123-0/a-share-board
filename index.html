@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>A股实时看板</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC',Roboto,sans-serif;background:#0a0e17;color:#e0e6f0;min-height:100vh;padding:12px;-webkit-font-smoothing:antialiased}
+  .container{max-width:100%;margin:0 auto}
+  .header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;padding:14px 18px;background:linear-gradient(135deg,rgba(0,200,120,0.08),rgba(0,150,100,0.04));border-radius:14px;border:1px solid rgba(0,200,120,0.12)}
+  .header h1{font-size:20px;font-weight:600;background:linear-gradient(135deg,#00c878,#00e898);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+  .index-bar{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:16px}
+  .index-card{background:linear-gradient(135deg,rgba(255,255,255,0.04),rgba(255,255,255,0.02));border-radius:12px;padding:14px 16px;border:1px solid rgba(255,255,255,0.06)}
+  .index-name{font-size:12px;color:#8899aa;margin-bottom:2px}
+  .index-price{font-size:22px;font-weight:700}
+  .index-change{font-size:13px;margin-top:2px}
+  .up{color:#f23645}.down{color:#00c853}
+  .search-bar input{width:100%;padding:12px 16px;border-radius:10px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);color:#e0e6f0;font-size:15px;outline:none}
+  .search-bar input:focus{border-color:rgba(0,200,120,0.5)}
+  .stock-item{display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,0.04)}
+  .stock-item:active{background:rgba(255,255,255,0.04)}
+  .stock-info{flex:1}.stock-name{font-size:15px;font-weight:500}
+  .stock-code{font-size:12px;color:#667788;margin-top:2px}
+  .stock-price{text-align:right}
+  .price-main{font-size:17px;font-weight:600}
+  .change-pct{font-size:13px;font-weight:500;padding:2px 10px;border-radius:6px;display:inline-block;margin-top:3px}
+  .change-pct.up{background:rgba(242,54,69,0.12)}.change-pct.down{background:rgba(0,200,83,0.12)}
+  .loading{text-align:center;padding:80px 20px;color:#667788}
+  .loading .spinner{width:28px;height:28px;border:3px solid rgba(0,200,120,0.1);border-top-color:#00c878;border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 12px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .status-bar{text-align:center;padding:12px;color:#445566;font-size:11px;margin-top:12px}
+  .updated-tag{display:inline-block;padding:3px 10px;border-radius:10px;background:rgba(0,200,120,0.08);color:#00c878;font-size:11px}
+</style>
+</head>
+<body>
+<div class="container">
+<div class="header"><h1>📈 A股看板</h1><span class="updated-tag" id="updateTag">实时</span></div>
+<div class="index-bar" id="indexBar"></div>
+<div class="search-bar"><input type="text" id="searchInput" placeholder="🔍 搜索股票名称或代码" oninput="filterStocks()"></div>
+<div id="stockList"><div class="loading"><div class="spinner"></div><div>加载行情数据...</div></div></div>
+<div class="status-bar">数据来源：腾讯财经 · 仅供参考</div>
+</div>
+<script>
+const C=["sh600519","sz000001","sz300750","sh601318","sh600036","sh600900","sz002415","sz000333","sz002594","sz300059","sh600276","sh600887","sz000651","sz000725","sh601166","sh600030","sh601012","sz300124","sh603259","sz002714","sh600585","sh600309","sz002475","sz002230","sz300760","sh601899","sh600438","sh600690","sz000568","sz002304"];
+const IX=["sh000001","sz399001","sz399006","sh000688"];
+const NM={"sh600519":"贵州茅台","sz000001":"平安银行","sz300750":"宁德时代","sh601318":"中国平安","sh600036":"招商银行","sh600900":"长江电力","sz002415":"海康威视","sz000333":"美的集团","sz002594":"比亚迪","sz300059":"东方财富","sh600276":"恒瑞医药","sh600887":"伊利股份","sz000651":"格力电器","sz000725":"京东方A","sh601166":"兴业银行","sh600030":"中信证券","sh601012":"隆基绿能","sz300124":"汇川技术","sh603259":"药明康德","sz002714":"牧原股份","sh600585":"海螺水泥","sh600309":"万华化学","sz002475":"立讯精密","sz002230":"科大讯飞","sz300760":"迈瑞医疗","sh601899":"紫金矿业","sh600438":"通威股份","sh600690":"海尔智家","sz000568":"泸州老窖","sz002304":"洋河股份","sh000001":"上证指数","sz399001":"深证成指","sz399006":"创业板指","sh000688":"科创50"};
+const IND={"sh600519":"白酒","sz000001":"银行","sz300750":"新能源","sh601318":"保险","sh600036":"银行","sh600900":"电力","sz002415":"通信","sz000333":"家电","sz002594":"汽车","sz300059":"券商","sh600276":"医药","sh600887":"食品","sz000651":"家电","sz000725":"电子","sh601166":"银行","sh600030":"券商","sh601012":"光伏","sz300124":"自动化","sh603259":"医药","sz002714":"养殖","sh600585":"建材","sh600309":"化工","sz002475":"消费电子","sz002230":"科技","sz300760":"医疗","sh601899":"有色","sh600438":"光伏","sh600690":"家电","sz000568":"白酒","sz002304":"白酒"};
+function load(){const a=[...IX,...C];const s=document.createElement('script');s.src='https://qt.gtimg.cn/q='+a.join(',');s.onload=function(){const d={};a.forEach(c=>{const k='v_'+c;if(window[k])d[c]=window[k]});p(d);document.head.removeChild(s)};s.onerror=function(){document.getElementById('stockList').innerHTML='<div class=\"loading\" style=\"padding:60px\">⚠️ 加载失败，请刷新</div>';document.head.removeChild(s)};document.head.appendChild(s)}
+function p(r){const id={};IX.forEach(c=>{const v=r[c];if(!v||typeof v!='string')return;const q=v.split('~');id[c]={n:q[1],p:q[3],c:parseFloat(q[5])||0}});document.getElementById('indexBar').innerHTML=Object.values(id).map(x=>{const c=x.c>0?'up':x.c<0?'down':'';const a=x.c>0?'▲':x.c<0?'▼':'—';return'<div class=\"index-card\"><div class=\"index-name\">'+x.n+'</div><div class=\"index-price '+c+'\">'+x.p+'</div><div class=\"index-change '+c+'\">'+a+' '+(x.c>0?'+':'')+(x.c||0).toFixed(2)+'%</div></div>'}).join('');
+const st=[];C.forEach(c=>{const v=r[c];if(!v||typeof v!='string')return;const q=v.split('~');st.push({n:q[1]||NM[c]||c,cde:q[2]||c.replace('sh','').replace('sz',''),p:parseFloat(q[3])||0,c:parseFloat(q[5])||0,i:IND[c]||'其他'})});st.sort((a,b)=>Math.abs(b.c)-Math.abs(a.c));document.getElementById('stockList').innerHTML=st.map(s=>{const c=s.c>0?'up':s.c<0?'down':'';const a=s.c>0?'▲':s.c<0?'▼':'';const g=s.c===0?'0.00%':(s.c>0?'+':'')+(s.c||0).toFixed(2)+'%';return'<div class=\"stock-item\" data-name=\"'+s.n+'\" data-code=\"'+s.cde+'\"><div class=\"stock-info\"><div class=\"stock-name\">'+s.n+'</div><div class=\"stock-code\">'+s.cde+' · '+s.i+'</div></div><div class=\"stock-price\"><div class=\"price-main '+c+'\">'+(s.p?s.p.toFixed(2):'--')+'</div><span class=\"change-pct '+c+'\">'+a+' '+g+'</span></div></div>'}).join('')}
+function filterStocks(){const q=document.getElementById('searchInput').value.trim().toLowerCase();document.querySelectorAll('.stock-item').forEach(e=>e.style.display=e.dataset.name.toLowerCase().includes(q)||e.dataset.code.includes(q)?'':'none')}
+load();setInterval(load,30000);
+</script>
+</body>
+</html>
